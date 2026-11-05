@@ -2,7 +2,7 @@
 
 export LANG=C
 cfg="$HOME/.config/xmonad"
-pkg="my-xmonad"
+pkg="xmonad-test"
 localbin="${cfg}/bin"
 out="${localbin}/${pkg}"
 yaml="${cfg}/stack.yaml"
@@ -17,20 +17,25 @@ log() {
     echo "$(iso8601): ${facility}: $*" >> ${log}
 }
 
+[ -n "$1" ] && reason="recompile" || reason="local-test"
+
+log "${reason}" "building ${pkg}"
+
 stack build :${pkg} --verbosity warn --stack-yaml ${yaml} && \
 stack install :${pkg} --local-bin-path ${localbin} --verbosity error
 status=$?
 
 if [ $status -eq 0 ]; then
     if [ -n "$1" ] ; then
-        mv -f ${localbin}/${pkg} "$1"
-        echo log recompile $1
-        log recompile ln -snf $(stack exec -- which xmonad) "$1"
-        #ln -snf $(stack exec -- which xmonad) "$1"
+        log "${reason}" "mv -f \"${localbin}/${pkg}\" \"$1\""
+        mv -f "${localbin}/${pkg}" "$1"
+        # log recompile ln -snf $(stack exec -- which xmonad) "$1"
+        # ln -snf $(stack exec -- which xmonad) "$1"
     else
-        log "local-test" "${localbin}/${pkg}"
+        log "${reason}" "exe built in \"${localbin}/${pkg}\""
     fi
 else
     echo "ERROR: exit code $status"
+    log "${reason}" "ERROR: exit code $status"
 fi
 exit $status

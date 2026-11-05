@@ -1,117 +1,153 @@
 #!/bin/bash
 
 #
-# xmonad startup script should only run items once
+# xmonad startup script will actually run every time the config is recompiled and reloaded
 #
-# this is called from the $HOME/.xsession file
-#
+# it can be called from the $HOME/.xsession file
+# it is current called from inside xmonad startupHook
 
-cfg="$HOME/.config/xmonad"
-log="${cfg}/log/startup.log"
-echo "starting Xmonad: $(date)" >> ${log}
+LOG="${XDG_STATE_HOME:-$HOME/.local/state}/xmonad/startup.log"
+mkdir -p "$(dirname "$LOG")"
 
-function CommandExists() {
-    command -v "$1" >/dev/null 2>&1
-}
+# Must come before the exec redirect below.
+if [ -t 1 ]; then interactive=1; else interactive=0; fi
 
-function CommandRunning() {
-    pgrep "$1" >/dev/null 2>&1
-}
+# Everything from here on (this shell and its children) goes to the log.
+exec >>"$LOG" 2>&1 </dev/null
 
-function ExistsAndNotRunning() {
-    CommandExists "$1" && ! CommandRunning "$1"
-}
+# run everything in the background and return to the caller
+# DATE=$(printf "%(%F %T %Z)T")
+{
+  echo
+  echo "======================================="
+  echo "=== startup $(date '+%F %T %Z') ==="
+  echo "======================================="
+  echo
 
-# System tray
-pkill trayer
-pkill xmobar
-if ExistsAndNotRunning trayer ]; then
-    trayer --edge top \
-        --align right \
-        --SetDockType true \
-        --SetPartialStrut true \
-        --expand true \
-        --width 99% \
-        --margin 10 \
-        --transparent true \
-        --tint 0x5f5f5f \
-        --height 26 \
-        --monitor 0 &
-fi
+  # tray / status bar =>> choose 'polybar' (preferred) or 'trayer' or 'taffybar'
+  BAR=polybar
 
-# Power manager
-if ExistsAndNotRunning xfce4-power-manager; then
-    xfce4-power-manager &
-fi
+  function CommandExists() {
+      command -v "$1" >/dev/null 2>&1
+  }
 
-# Set the default X cursor to the usual pointer
-if CommandExists xsetroot; then
-    xsetroot -cursor_name left_ptr &
-fi
+  function CommandRunning() {
+      pgrep "$1" >/dev/null 2>&1
+  }
 
-# Taffybar
-# if ExistsAndNotRunning taffybar ; then
-#     taffybar &
-# fi
+  function ExistsAndNotRunning() {
+      CommandExists "$1" && ! CommandRunning "$1"
+  }
 
-# Redshift
-if ExistsAndNotRunning redshift; then
-    redshift &
-fi
+  function start() {
+    local name=$1
+    shift
+    {
+      "$name" "$@" 2>&1 | while IFS= read -r line; do
+        printf '%s[%(%F %T)T]: %s\n' "$name" -1 "$line"
+      done
+    } &
+  }
 
-# Autolock
-# if ExistsAndNotRunning xautolock ; then
-# xautolock -time 1 -locker "if ! grep 'RUNNING' /proc/asound/card*/pcm*/sub*/status;then xscreensaver-command -lock; else echo 'Sound on'; fi"
-# fi
+  # kill any old trays and start a new one
+  pkill trayer
+  pkill polybar
+  pkill taffybar
+  if [[ $BAR == 'trayer' ]]; then
+      if ExistsAndNotRunning trayer ]; then
+          start trayer --edge top \
+              --align right \
+              --SetDockType true \
+              --SetPartialStrut true \
+              --expand true \
+              --width 99% \
+              --margin 10 \
+              --transparent true \
+              --tint 0x5f5f5f \
+              --height 26 \
+              --monitor 0
+      fi
+  fi
 
-# Wallpaper
-if CommandExists feh; then
-    feh --no-fehbg --bg-scale ~/Pictures/bkg3_bkg5.png
-elif ExistsAndNotRunning nitrogen; then
-    nitrogen --restore &
-fi
+  # use polybar for System tray. Config in $HOME/.config/polybar
+  if [[ $BAR == 'polybar' ]]; then
+      if ExistsAndNotRunning polybar ]; then
+          start polybar -r
+      fi
+  fi
 
-# Screensaver
-if ExistsAndNotRunning xscreensaver; then
-    xscreensaver -no-splash &
-fi
-
-# compton
-if ExistsAndNotRunning compton; then
-    compton -b &
-fi
-
-# Network Applet
-if ExistsAndNotRunning nm-applet; then
-    nm-applet &
-fi
-
-# Bluetooth Applet
-if ExistsAndNotRunning blueman-applet; then
-    blueman-applet &
-fi
-
-# Google Drive
-if ExistsAndNotRunning insync; then
-    insync start &
-fi
-
-# xbindkeys
-if CommandExists xbindkeys; then
-    xbindkeys &
-fi
-
-# parcellite GTK+ clipboard manager
-if ExistsAndNotRunning parcellite; then
-    parcellite -d &
-fi
-
-# polkit gnome authenticator for the GUI pop-up to ask for root password
-# i.e. when using Add/Remove Software application
-if ! CommandRunning polkit-gnome; then
-    if CommandExists /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1; then
-        /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &
+  # Taffybar
+  if [[ $BAR == 'taffybar' ]]; then
+    if ExistsAndNotRunning taffybar ; then
+        start taffybar
     fi
-fi
+  fi
 
-exit 0
+  # Power manager
+  if ExistsAndNotRunning xfce4-power-manager; then
+      start xfce4-power-manager
+  fi
+
+  # Set the default X cursor to the usual pointer
+  if CommandExists xsetroot; then
+      start xsetroot -cursor_name left_ptr
+  fi
+
+
+  # Redshift
+  if ExistsAndNotRunning redshift; then
+      start redshift
+  fi
+
+  # Autolock
+  # if ExistsAndNotRunning xautolock ; then
+  # xautolock -time 1 -locker "if ! grep 'RUNNING' /proc/asound/card*/pcm*/sub*/status;then xscreensaver-command -lock; else echo 'Sound on'; fi"
+  # fi
+
+  # Wallpaper
+  if CommandExists feh; then
+      start feh --no-fehbg --bg-scale ~/Pictures/bkg3_bkg5.png
+  elif ExistsAndNotRunning nitrogen; then
+      start nitrogen --restore
+  fi
+
+  # Screensaver
+  if ExistsAndNotRunning xscreensaver; then
+      start xscreensaver -no-splash
+  fi
+
+  # picom
+  if ExistsAndNotRunning picom; then
+      start picom
+  fi
+
+  # Network Applet
+  if ExistsAndNotRunning nm-applet; then
+      start nm-applet
+  fi
+
+  # Bluetooth Applet
+  if ExistsAndNotRunning blueman-applet; then
+      start blueman-applet
+  fi
+
+  # Google Drive
+  if ExistsAndNotRunning insync; then
+      start insync
+  fi
+
+  # parcellite GTK+ clipboard manager
+  if ExistsAndNotRunning parcellite; then
+      start parcellite -d
+  fi
+
+  # polkit gnome authenticator for the GUI pop-up to ask for root password
+  # i.e. when using Add/Remove Software application
+  if ! CommandRunning polkit-gnome; then
+      if CommandExists /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1; then
+          start /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
+      fi
+  fi
+
+  exit 0
+} &

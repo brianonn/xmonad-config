@@ -66,3 +66,6 @@ extra-lib-dirs: [./lib]
 #
 # Allow a newer minor version of GHC than the snapshot specifies
 # compiler-check: newer-minor
+
+# don't warn if nix is found on the path, but disabled in stack
+notify-if-nix-on-path: false

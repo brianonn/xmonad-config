@@ -1,18 +1,21 @@
 -- xmonad config used by Malcolm MD
 -- https://github.com/randomthought/xmonad-config
 
+-- modified by Brian A. Onn <brian.a.onn@gmail.com>
+
+-- compiler pragma
+-- allows:  ( dogName :: String ) = "Woofy"
+{-# LANGUAGE ScopedTypeVariables #-}
+
 -------------------------------------------------
 --- IMPORTS
 -------------------------------------------------
-
-
     -- Base
 import XMonad
 import System.IO
 import System.Exit
 -- import System.Environment.Blank (getEnvDefault)
 -- import System.Taffybar.Hooks.PagerHints (pagerHints)
--- import qualified Data.List as L
 
     -- Actions
 import XMonad.Actions.Navigation2D
@@ -26,7 +29,10 @@ import XMonad.Hooks.ManageDocks
 import XMonad.Hooks.ManageHelpers
 import XMonad.Hooks.EwmhDesktops (ewmh)
 import XMonad.Hooks.InsertPosition
--- import XMonad.Hooks.SetWMName
+import XMonad.Hooks.SetWMName
+
+    -- Window Stack
+import qualified XMonad.StackSet as W
 
     -- Layout
 import XMonad.Layout.BinarySpacePartition as BSP
@@ -43,82 +49,134 @@ import XMonad.Layout.Simplest
 import XMonad.Layout.Spacing
 import XMonad.Layout.SubLayouts
 import XMonad.Layout.Tabbed
+import XMonad.Layout.WindowNavigation
 -- import XMonad.Layout.ThreeColumns
 -- import XMonad.Layout.VoidBorders
-import XMonad.Layout.WindowNavigation
 -- import XMonad.Layout.ZoomRow
 
     -- Utilities
-import XMonad.Util.Run(spawnPipe)
--- import XMonad.Util.EZConfig(additionalKeys)
+import qualified XMonad.Util.ExtensibleState as XS
+import XMonad.Util.Run(spawnPipe, safeSpawn)
 import XMonad.Util.Cursor
 import XMonad.Util.NamedScratchpad
   ( NamedScratchpad (NS), namedScratchpadAction,
     namedScratchpadManageHook, customFloating,
   )
 import XMonad.Util.Types as Direction
+-- import XMonad.Util.EZConfig(additionalKeys)
 
+    -- Data
 import Data.Ratio ((%))
-import Graphics.X11.ExtraTypes.XF86
-import qualified XMonad.StackSet as W
+import Data.Maybe (listToMaybe)
 import qualified Data.Map        as M
+-- import qualified Data.List as L
+
+    -- Prompt
 import XMonad.Prompt.ConfirmPrompt (confirmPrompt)
 import XMonad.Prompt
   ( XPConfig, XPPosition (CenteredAt), alwaysHighlight, bgColor, bgHLight, fgColor,
     fgHLight, font, height, position, promptBorderWidth,
   )
 
--- these are local from ./lib (hopefully)
+-- for xF86XK_AudioXXXXXXX media keys
+import Graphics.X11.ExtraTypes.XF86
+
+-- these are my local from ./lib (hopefully)
 import BorderColors
 
--- import Graphics.X11.ExtraTypes.XF86 -- audio keys
-
-
 ----------------------------mupdf--------------------------------------------
--- Terminimport XMonad.Hooks.EwmhDesktopsal
+-- import XMonad.Hooks.EwmhDesktopTerminals
+
 -- The preferred terminal program, which is used in a binding below and by
 -- certain contrib modules.
---
--- myTerminal = "gnome-terminal"
--- myTerminal      = "urxvtcd"
--- myTerminal = "alacritty"
-myTerminal = "/usr/local/bin/wezterm"
+myTerminal = "wezterm start"
+
+-- choose a terminal , bound to CTRL+ALT+T
+myTerminalChooser =
+  "printf '%s\\n' 'Ghostty' 'WezTerm — for a modern GPU' 'Alacritty' 'Contour' 'Cool Retro Term' 'xterm' 'urxvt' "
+    ++ "| rofi -dmenu -i -p 'Choose a terminal' -l 8 "
+    ++ "| xargs -r -I{} sh -c 'case \"$1\" in "
+    ++ "WezTerm*) exec wezterm start ;; "
+    ++ "Alacritty*) exec alacritty ;; "
+    ++ "Ghostty*) exec ghostty ;; "
+    ++ "Contour*) exec contour ;; "
+    ++ "Cool*) exec cool-retro-term ;; "
+    ++ "xterm) exec xterm ;; "
+    ++ "urxvt) exec urxvt ;; "
+    ++ "esac' sh {}"
 
 -- The command to lock the screen or show the screensaver.
 -- myScreensaver = "dm-tool switch-to-greeter"
 myScreensaver = "xscreensaver-command -suspend"
 
+------------------------------------------------------------------------
+-- Screenshots
+--
+myScreenshotFileTemplate = "/home/brian/Pictures/Screenshots/Screenshot from %F %H-%M-%S.png"
+myScreenshotBinary = "scrot -F '" ++ myScreenshotFileTemplate ++ "' "
+
 -- The command to take a active window screenshot
-myWindowScreenshot = "scrot -F '/home/brian/Pictures/Screenshots/Screenshot from %F %H-%M-%S.png' -u"
+myWindowScreenshot = myScreenshotBinary ++ "-u"
 
 -- The command to take a selective screenshot, where you select
 -- what you'd like to capture on the screen.
-mySelectScreenshot = "scrot -F '/home/brian/Pictures/Screenshots/Screenshot from %F %H-%M-%S.png' -l style=solid,width=3,color=red -s"
+mySelectScreenshot = myScreenshotBinary ++ "-l style=solid,width=3,color=red -s"
 
 -- The command to take a fullscreen screenshot.
-myFullScreenshotDisplay0 = "scrot -F '/home/brian/Pictures/Screenshots/Screenshot from %F %H-%M-%S.png' -b -a 0,0,1920,1080"
-myFullScreenshotDisplay1 = "scrot -F '/home/brian/Pictures/Screenshots/Screenshot from %F %H-%M-%S.png' -b -a 1920,0,1920,1080"
+myFullScreenshotDisplay0 = myScreenshotBinary ++ "-b -a 0,0,1920,1080"
+myFullScreenshotDisplay1 = myScreenshotBinary ++ "-b -a 1920,0,1920,1080"
 -- myFullScreenshot = myFullScreenshotDisplay1
 
 -- The command to use as a launcher, to launch commands that don't have
 -- preset keybindings.
 myLauncher = "rofi -max-history-size 5 -sidebar-mode -parse-hosts -show-icons -show combi -combi-modes drun,window,ssh"
-
 -- myNavigator     = "chromium"
 -- myEditor        = "emacs -f server-start"
 
--- popup an OSD banner
--- myOSD      = "dzen2 -ta c -p 1 -x 750 -y 525 -w 275 -fg '#fdf6e3' -bg '#b58900' -h 50 -fn roboto-24"
-myOSD      = "dzen2 -ta c -p 1 -x 750 -y 525 -w 275 -fg '#000000' -bg '#93a1a1' -h 50 -fn roboto-24"
+myOSD      = "dzen2 -ta c -p 1 -x 975 -y 600 -w 275 -fg '#fdf6e3' -bg '#b58900' -h 50 -fn roboto-24"
+myOSDpct   = "dzen2 -ta c -p 1 -x 1075 -y 600 -w 100 -fg '#fdf6e3' -bg '#b58900' -h 50 -fn roboto-24"
 
 -- mixer/multimedia commands
-mmMixerCmd   = "$HOME/.config/xmonad/bin/amixer.sh"
-mmToggleMute = mmMixerCmd++" togglemute"
-mmPlayPause  = mmMixerCmd++" toggleplay"
-mmPrevious   = mmMixerCmd++" previous"
-mmNext       = mmMixerCmd++" next"
-mmEject      = "eject -T"
+mmMixerCmd = "$HOME/.config/xmonad/bin/amixer.sh"
+mmLower = mmMixerCmd ++ " lower"
+mmRaise = mmMixerCmd ++ " raise"
+mmToggleMute = mmMixerCmd ++ " togglemute"
+mmPlayPause = mmMixerCmd ++ " toggleplay"
+mmPrevious = mmMixerCmd ++ " previous"
+mmNext = mmMixerCmd ++ " next"
+mmEject = "eject -T"
 
+------------------------------------------------------------------------
+-- Monitor Brightness
+--
+-- Define our brightness state type for saving across reloads/restarts
+newtype BrightnessState = BrightnessState Double deriving (Show, Read, Typeable)
+
+-- Set the default initial value to 0.85 when xmonad loads
+instance ExtensionClass BrightnessState where
+    initialValue = BrightnessState 0.85
+
+modifyBrightness :: Double -> X ()
+modifyBrightness delta = do
+    BrightnessState current <- XS.get -- get the curent state
+
+    let rawNew = current + delta
+        clampedNew = max 0.0 (min 1.0 rawNew) -- clamped new value
+
+        -- Round to 2 decimal places and convert it to a string
+        roundedNew = fromIntegral (floor (clampedNew * 100 + 0.5) :: Int) / 100.0
+        brightnessStr = show roundedNew
+
+    XS.put (BrightnessState roundedNew)  -- put it into saved state
+    safeSpawn "xrandr" ["--output", "HDMI1", "--brightness", brightnessStr]
+
+-- Custom helper functions for visual balance (used in the keymap)
+-- (up 0.15)  and (down 0.15)
+up :: Double -> Double
+up x = x
+
+down :: Double -> Double
+down x = -x
 
 ------------------------------------------------------------------------
 -- Workspaces
@@ -296,27 +354,30 @@ curLayout = gets windowset >>= return . description . W.layout . W.workspace . W
 myModMask = mod4Mask
 altMask = mod1Mask
 
-myKeys conf@(XConfig {XMonad.modMask = modMask}) = M.fromList $
+myKeys conf@(XConfig {XMonad.modMask = modmask}) = M.fromList $
   ----------------------------------------------------------------------
   -- Custom key bindings
   --
 
   -- Start a terminal.  Terminal to start is specified by myTerminal variable.
-  [ ((modMask .|. shiftMask, xK_Return),
+  [ ((modmask, xK_Return),
      spawn $ XMonad.terminal conf)
 
+  -- Launch a terminal chooser
+  , ((controlMask .|. altMask, xK_t), spawn myTerminalChooser)
+
   -- Start a scratchpad terminal
-  , ((controlMask .|. shiftMask, xK_space),
+  , ((modmask .|. shiftMask, xK_Return),
      -- namedScratchpadAction myScratchPads (NS.name scratchTerminal))
      namedScratchpadAction myScratchPads "scratchterm")
 
   -- Lock the screen using command specified by myScreensaver.
-  , ((modMask, xK_0),
+  , ((modmask, xK_0),
      spawn myScreensaver)
 
   -- Spawn the launcher using command specified by myLauncher.
   -- Use this to launch programs without a key binding.
-  , ((modMask, xK_p),
+  , ((modmask, xK_p),
      spawn myLauncher)
 
   -- Take an active window screenshot using the command specified by myWindowScreenshot.
@@ -335,11 +396,19 @@ myKeys conf@(XConfig {XMonad.modMask = modMask}) = M.fromList $
      ])
 
   -- Toggle current focus window to fullscreen, noborders
-  , ((modMask, xK_f), sendMessage $ Toggle FULL)
-  -- , ((modMask, xK_f), sendMessage $ JumpToLayout "Fullscreen")
+  , ((modmask, xK_f), sendMessage $ Toggle FULL)
+  -- , ((modmask, xK_f), sendMessage $ JumpToLayout "Fullscreen")
 
   -- Calculator
-  , ((modMask, xK_c), namedScratchpadAction myScratchPads "calc")
+  , ((modmask, xK_c), namedScratchpadAction myScratchPads "calc")
+
+  -- Brightness Up.
+  , ((0, xF86XK_MonBrightnessUp),
+    modifyBrightness (up 0.05))
+
+  --  Brightness Down.
+  , ((0, xF86XK_MonBrightnessDown),
+    modifyBrightness (down 0.05))
 
   -- Mute volume.
   , ((0, xF86XK_AudioMute),
@@ -347,11 +416,11 @@ myKeys conf@(XConfig {XMonad.modMask = modMask}) = M.fromList $
 
   -- Decrease volume.
   , ((0, xF86XK_AudioLowerVolume),
-     spawn "amixer -q set Master 5%-")
+     spawn$mmLower++"|"++myOSDpct)
 
   -- Increase volume.
   , ((0, xF86XK_AudioRaiseVolume),
-     spawn "amixer -q set Master 5%+")
+     spawn$mmRaise++"|"++myOSDpct)
 
   -- Audio previous.
   , ((0, 0x1008FF16),
@@ -373,90 +442,90 @@ myKeys conf@(XConfig {XMonad.modMask = modMask}) = M.fromList $
   -- "Standard" xmonad key bindings
   --
 
-  -- Close focused window.
-  , ((modMask .|. shiftMask, xK_c),
-     kill)
-
   -- Cycle through the available layout algorithms.
-  , ((modMask, xK_space),
+  , ((modmask, xK_space),
 --     sendMessage NextLayout >> (curLayout >>= \d->spawn$"xmessage "++d))
      sendMessage NextLayout >> (curLayout >>= \d->spawn$"echo "++d++"|"++myOSD))
 
   --  Reset the layouts on the current workspace to default.
-  , ((modMask .|. shiftMask, xK_space),
+  , ((modmask .|. shiftMask, xK_space),
      setLayout $ XMonad.layoutHook conf)
 
   -- Resize viewed windows to the correct size.
-  , ((modMask, xK_n),
+  , ((modmask, xK_n),
      refresh)
 
   -- Move focus to the next window.
-  , ((modMask, xK_j),
+  , ((modmask, xK_j),
      windows W.focusDown)
 
   -- Move focus to the previous window.
-  , ((modMask, xK_k),
+  , ((modmask, xK_k),
      windows W.focusUp  )
 
   -- Move focus to the master window.
-  , ((modMask, xK_m),
+  , ((modmask, xK_m),
      windows W.focusMaster  )
 
   -- Swap the focused window and the master window.
-  , ((modMask, xK_Return),
+  , ((modmask .|. shiftMask, xK_s),
      windows W.swapMaster)
 
   -- Swap the focused window with the next window.
-  , ((modMask .|. shiftMask, xK_j),
+  , ((modmask .|. shiftMask, xK_j),
      windows W.swapDown  )
 
   -- Swap the focused window with the previous window.
-  , ((modMask .|. shiftMask, xK_k),
+  , ((modmask .|. shiftMask, xK_k),
      windows W.swapUp    )
 
   -- Shrink the master area.
-  , ((modMask, xK_h),
+  , ((modmask, xK_h),
      sendMessage Shrink)
 
   -- Expand the master area.
-  , ((modMask, xK_l),
+  , ((modmask, xK_l),
      sendMessage Expand)
 
-  -- Push window back into tiling.
-  , ((modMask, xK_t),
+  -- Push a window back into tiling.
+  , ((modmask, xK_t),
      withFocused $ windows . W.sink)
 
   -- Increment the number of windows in the master area.
-  , ((modMask, xK_comma),
+  , ((modmask, xK_comma),
      sendMessage (IncMasterN 1))
 
   -- Decrement the number of windows in the master area.
-  , ((modMask, xK_period),
+  , ((modmask, xK_period),
      sendMessage (IncMasterN (-1)))
 
   -- Toggle the status bar gap.
-  -- TODO: update this binding with avoidStruts, ((modMask, xK_b),
+  -- TODO: update this binding with avoidStruts, ((modmask, xK_b),
+
+  -- Close focused window.
+  , ((modmask .|. shiftMask, xK_c),
+     kill)
 
   -- Quit xmonad.
-  , ((modMask .|. shiftMask, xK_q),
+  , ((modmask .|. shiftMask, xK_q),
      confirmPrompt amberXPConfig "exit XMonad?" (io exitSuccess))
 
   -- Restart xmonad.
-  , ((modMask, xK_q),
-     spawn "xmonad --recompile && xmonad --restart")
+  , ((modmask, xK_q),
+     spawn "notify-send 'configuration xmonad.hs' 'starting recompile...' -i builder -a xmonad && xmonad --recompile && xmonad --restart")
   ]
   ++
 
   -- mod-[1..9], Switch to workspace N
   -- mod-shift-[1..9], Move client to workspace N
-  [((m .|. modMask, k), windows $ f i)
+  [((m .|. modmask, k), windows $ f i)
       | (i, k) <- zip (XMonad.workspaces conf) [xK_1 .. xK_9]
       , (f, m) <- [(W.greedyView, 0), (W.shift, shiftMask)]]
   ++
 
   -- mod-{w,e,r}, Switch to physical/Xinerama screens 1, 2, or 3
   -- mod-shift-{w,e,r}, Move client to screen 1, 2, or 3
-  [((m .|. modMask, key), screenWorkspace sc >>= flip whenJust (windows . f))
+  [((m .|. modmask, key), screenWorkspace sc >>= flip whenJust (windows . f))
       | (key, sc) <- zip [xK_w, xK_e, xK_r] [0..]
       , (f, m) <- [(W.view, 0), (W.shift, shiftMask)]]
 
@@ -466,40 +535,42 @@ myKeys conf@(XConfig {XMonad.modMask = modMask}) = M.fromList $
   -- https://hackage.haskell.org/package/xmonad-contrib-0.13/docs/XMonad-Layout-SubLayouts.html
   [
     -- Tab current focused window with the window to the left
-    ((modMask .|. controlMask, xK_h), sendMessage $ pullGroup Direction.L)
+    ((modmask .|. controlMask, xK_h), sendMessage $ pullGroup Direction.L)
     -- Tab current focused window with the window to the right
-  , ((modMask .|. controlMask, xK_l), sendMessage $ pullGroup Direction.R)
+  , ((modmask .|. controlMask, xK_l), sendMessage $ pullGroup Direction.R)
     -- Tab current focused window with the window above
-  , ((modMask .|. controlMask, xK_k), sendMessage $ pullGroup Direction.U)
+  , ((modmask .|. controlMask, xK_k), sendMessage $ pullGroup Direction.U)
     -- Tab current focused window with the window below
-  , ((modMask .|. controlMask, xK_j), sendMessage $ pullGroup Direction.D)
+  , ((modmask .|. controlMask, xK_j), sendMessage $ pullGroup Direction.D)
 
-  -- Tab all windows in the current workspace with current window as the focus
-  , ((modMask .|. controlMask, xK_m), withFocused (sendMessage . MergeAll))
-  -- Un-Group the current tabbed windows
-  , ((modMask .|. controlMask, xK_u), withFocused (sendMessage . UnMerge))
+  -- Tab (Group) all windows in the current workspace with current window as the focus
+  , ((modmask .|. controlMask, xK_t), withFocused (sendMessage . MergeAll))  -- Tab All
+  , ((modmask .|. controlMask, xK_g), withFocused (sendMessage . MergeAll))  -- Group All
+  , ((modmask .|. controlMask, xK_m), withFocused (sendMessage . MergeAll))  -- Move All ??
+  -- Un-Tab (Un-Group) the current tabbed windows
+  , ((modmask .|. controlMask, xK_u), withFocused (sendMessage . UnMerge))
 
   -- Toggle through tabs from the right
-  , ((modMask, xK_Tab), onGroup W.focusDown')
+  , ((modmask, xK_Tab), onGroup W.focusDown')
   ]
 
   ++
   -- Some bindings for BinarySpacePartition
   -- https://github.com/benweitzman/BinarySpacePartition
   [
-    ((modMask .|. controlMask,               xK_Right ), sendMessage $ ExpandTowards Direction.R)
-  , ((modMask .|. controlMask .|. shiftMask, xK_Right ), sendMessage $ ShrinkFrom Direction.R)
-  , ((modMask .|. controlMask,               xK_Left  ), sendMessage $ ExpandTowards Direction.L)
-  , ((modMask .|. controlMask .|. shiftMask, xK_Left  ), sendMessage $ ShrinkFrom Direction.L)
-  , ((modMask .|. controlMask,               xK_Down  ), sendMessage $ ExpandTowards Direction.D)
-  , ((modMask .|. controlMask .|. shiftMask, xK_Down  ), sendMessage $ ShrinkFrom Direction.D)
-  , ((modMask .|. controlMask,               xK_Up    ), sendMessage $ ExpandTowards Direction.U)
-  , ((modMask .|. controlMask .|. shiftMask, xK_Up    ), sendMessage $ ShrinkFrom Direction.U)
-  , ((modMask,                               xK_r     ), sendMessage BSP.Rotate)
-  , ((modMask,                               xK_s     ), sendMessage BSP.Swap)
-  -- , ((modMask,                               xK_n     ), sendMessage BSP.FocusParent)
-  -- , ((modMask .|. controlMask,               xK_n     ), sendMessage BSP.SelectNode)
-  -- , ((modMask .|. shiftMask,                 xK_n     ), sendMessage BSP.MoveNode)
+    ((modmask .|. controlMask,               xK_Right ), sendMessage $ ExpandTowards Direction.R)
+  , ((modmask .|. controlMask .|. shiftMask, xK_Right ), sendMessage $ ShrinkFrom Direction.R)
+  , ((modmask .|. controlMask,               xK_Left  ), sendMessage $ ExpandTowards Direction.L)
+  , ((modmask .|. controlMask .|. shiftMask, xK_Left  ), sendMessage $ ShrinkFrom Direction.L)
+  , ((modmask .|. controlMask,               xK_Down  ), sendMessage $ ExpandTowards Direction.D)
+  , ((modmask .|. controlMask .|. shiftMask, xK_Down  ), sendMessage $ ShrinkFrom Direction.D)
+  , ((modmask .|. controlMask,               xK_Up    ), sendMessage $ ExpandTowards Direction.U)
+  , ((modmask .|. controlMask .|. shiftMask, xK_Up    ), sendMessage $ ShrinkFrom Direction.U)
+  , ((modmask,                               xK_r     ), sendMessage BSP.Rotate)
+  , ((modmask,                               xK_s     ), sendMessage BSP.Swap)
+  -- , ((modmask,                               xK_n     ), sendMessage BSP.FocusParent)
+  -- , ((modmask .|. controlMask,               xK_n     ), sendMessage BSP.SelectNode)
+  -- , ((modmask .|. shiftMask,                 xK_n     ), sendMessage BSP.MoveNode)
   ]
 
 ------------------------------------------------------------------------
@@ -526,33 +597,46 @@ amberXPConfig =
              font      = myBigFont
            }
 
--- Mouse bindings
---
+------------------------------------------------------------------------
 -- Focus rules
 -- True if your focus should follow your mouse cursor.
+--
 myFocusFollowsMouse :: Bool
 myFocusFollowsMouse = True
 
-myMouseBindings (XConfig {XMonad.modMask = modMask}) = M.fromList $
+------------------------------------------------------------------------
+-- Mouse bindings
+--
+myMouseBindings (XConfig {XMonad.modMask = modmask}) = M.fromList $
   [
     -- mod-button1, Set the window to floating mode and move by dragging
-    ((modMask, button1),
+    ((modmask, button1),
      (\w -> focus w >> mouseMoveWindow w))
 
     -- mod-button2, Raise the window to the top of the stack
-    , ((modMask, button2),
+    , ((modmask, button2),
        (\w -> focus w >> windows W.swapMaster))
 
     -- mod-button3, Set the window to floating mode and resize by dragging
-    , ((modMask, button3),
+    , ((modmask, button3),
        (\w -> focus w >> Sqr.mouseResizeWindow w False))
 
     -- shift-mod-button3, Set the window to floating mode and resize by dragging, constrained aspect
-    , ((modMask .|. shiftMask, button3),
+    , ((modmask .|. shiftMask, button3),
        (\w -> focus w >> Sqr.mouseResizeWindow w False))
 
     -- you may also bind events to the mouse scroll wheel (button4 and button5)
   ]
+
+doCenteredFloat :: Rational -> Rational -> ManageHook
+doCenteredFloat thewidth theheight =
+  doRectFloat (W.RationalRect x y thewidth theheight)
+    where
+      x :: Rational
+      x = (1 - thewidth) / 2
+
+      y :: Rational
+      y = (1 - theheight) / 2
 
 ------------------------------------------------------------------------
 -- Window rules
@@ -572,8 +656,7 @@ myManageHook = composeAll
     [
       isDialog                        --> doFloat
     -- center float the bitwarden chromium plugin password dialog crx_nngceckbapebfimnlniiiahkandclblb
---    , className  =? "Bitwarden" --> doRectFloat (W.RationalRect (31 % 100) (4 % 10) (3 % 8) (3 % 16))
-    , title =? "Bitwarden" --> doRectFloat (W.RationalRect (783 % 1920) (253 % 1080) (355 % 1920) (575 % 1080))
+    , appName =? "crx_nngceckbapebfimnlniiiahkandclblb" --> doCenteredFloat (327 % 1920) (621 % 1080)
     , resource  =? "desktop_window"   --> doIgnore
     , resource  =? "kdesktop"         --> doIgnore
     , className =? "mpv"              --> doRectFloat (W.RationalRect (1 % 4) (1 % 4) (1 % 2) (1 % 2))
@@ -584,8 +667,8 @@ myManageHook = composeAll
     , className =? "Gxmessage"        --> doCenterFloat
     , className =? "Galculator"       --> doCenterFloat
     , className =? "gimp-2.10" <&&> role =? "gimp-image-window-1"  --> doShift "9"
-    , className =? "gimp-2.10"        --> doCenterFloat >> H.insertPosition H.Above H.Newer
-    , className =? "file-pdf-load"    --> doCenterFloat >> H.insertPosition H.Above H.Newer
+    -- , className =? "gimp-2.10"        --> doCenterFloat >> H.insertPosition H.Above H.Newer
+    -- , className =? "file-pdf-load"    --> doCenterFloat >> H.insertPosition H.Above H.Newer
     , resource  =? "gpicview"         --> doCenterFloat
     , className =? "MPlayer"          --> doCenterFloat
     , className =? "Pavucontrol"      --> doCenterFloat
@@ -601,6 +684,7 @@ myManageHook = composeAll
     ]
   where
     role = stringProperty "WM_WINDOW_ROLE"
+    name = stringProperty "WM_NAME"
 
 ------------------------------------------------------------------------
 -- Status bars and logging
@@ -619,43 +703,43 @@ myManageHook = composeAll
 -- with mod-q.  Used by, e.g., XMonad.Layout.PerWorkspace to initialize
 -- per-workspace layout choices.
 --
--- By default, do nothing.
+-- Anything in here will run anytime the xmonad.hs file is recompiled and reloaded.
+-- So make sure that the external commands started do not launch more than once or are OK if they do
+--
+myStartupHook :: X ()
 myStartupHook = do
-  -- setWMName "LG3D" -- Java hack for old apps < Java V6 (probably not needed now in 2023)
-  spawn     "/bin/bash ~/.config/xmonad/startup.sh"
   setDefaultCursor xC_left_ptr
+  setWMName "LG3D"
+  spawn     "/bin/bash ~/.config/xmonad/startup.sh"
 
 ---------------------------------------------------
 -- Log hook is run after every window change event.
 -- This is useful for custom actions on the current windowset
 -- pass in the statusbar handle from spawnPipe
-myLogHook :: Handle -> X ()
-myLogHook handle = do
+myLogHook :: X ()
+myLogHook = do
   updatePointer (0.75, 0.75) (0.75, 0.75)
-    >> colorWhen isFloating floatingBorderColor
-    >> colorWhen isMaster masterBorderColor
-    >> dynamicLogWithPP xmobarPP {
-         ppCurrent = xmobarColor xmobarCurrentWorkspaceColor "" . wrap "[" "]"
-         , ppTitle = xmobarColor xmobarTitleColor "" . shorten 50
-         , ppSep = "   "
-         , ppOutput = hPutStrLn handle
-       }
+  colorWhen isMaster masterBorderColor
+  colorWhen isFloating floatingBorderColor
 
 ---------------------------------------------------
 -- | Is the focused window the \"master window\" of the current workspace?
+-- XMonad tiling layouts W.inegrate' returns a list of windows in layout
+--   order and the master is the first window in the list.
+--   So we return nothing or the first in the list
 isMaster :: Query Bool
 isMaster = ask >>= (\w -> liftX $ withWindowSet $ \ws -> return $ Just w == master ws)
   where
     master :: WindowSet -> Maybe Window
-    master ws =
-        case W.integrate' $ W.stack $ W.workspace $ W.current ws of
-             [] -> Nothing
-             (x:xs) -> Just x
+    master ws = listToMaybe $ W.integrate' $ W.stack $ W.workspace $ W.current ws
+--    master ws =
+--        case W.integrate' $ W.stack $ W.workspace $ W.current ws of
+--             [] -> Nothing
+--             (x:_) -> Just x -- underscore means "ignore the rest" kinda like (car:cdr)
 
 -- | Is the focused window a floating window?
 isFloating :: Query Bool
 isFloating = ask >>= (\w -> liftX $ withWindowSet $ \ws -> return $ M.member w $ W.floating ws)
-
 
 ----------------------------------------------------
 --ifBrowser :: X () -> X () -> X ()
@@ -682,56 +766,42 @@ isFloating = ask >>= (\w -> liftX $ withWindowSet $ \ws -> return $ M.member w $
 -- Run xmonad with all the defaults we set up.
 --
 main = do
-  statusHandle <- spawnPipe "~/.local/bin/xmobar ~/.config/xmobar/xmobarrc.hs"
-  -- statusHandle <- spawnPipe "taffybar"
-  xmonad $ docks
-         $ withNavigation2DConfig myNav2DConf
-         $ additionalNav2DKeys (xK_Up, xK_Left, xK_Down, xK_Right)
-                               [
-                                  (mod4Mask,               windowGo  )
-                                , (mod4Mask .|. shiftMask, windowSwap)
-                               ]
-                               False
-         $ ewmh
-         -- $ pagerHints -- uncomment to use taffybar
-         $ defaults {
-            logHook = myLogHook statusHandle
-         }
+  xmonad
+    $ docks
+    $ withNavigation2DConfig myNav2DConf
+    $ additionalNav2DKeys
+      (xK_Up, xK_Left, xK_Down, xK_Right)
+      [ (mod4Mask, windowGo),
+        (mod4Mask .|. shiftMask, windowSwap)
+      ]
+      False
+    -- \$ ewmhFullscreen -- fullscreenEventHook is deprecated, use this instead and remove from defaults.
+    $ ewmh
+    -- \$ pagerHints -- uncomment to use taffybar
+    $ defaults
 
 ------------------------------------------------------------------------
 --- SCRATCHPADS
 ------------------------------------------------------------------------
-myScratchPads = [ NS "calc" spawnCalc findCalc manageCalc ,
-                  scratchTerminal
-                ]
-    where
+myScratchPads =
+  [ NS "calc" spawnCalc findCalc manageCalc,
+    scratchTerminal
+  ]
+  where
     spawnCalc  = "galculator"
     findCalc   = resource =? "galculator"
     manageCalc = customFloating $ W.RationalRect l t w h
-                 where
-                 h = 0.9
-                 w = 0.9
-                 t = 0.95 -h
-                 l = 0.95 -w
+      where
+        h = 0.9
+        w = 0.9
+        t = 0.95 - h
+        l = 0.95 - w
 
-    scratchTerminal :: NamedScratchpad
-    scratchTerminal =
+    ( scratchTerminal :: NamedScratchpad ) =
       NS name command (appName =? name) (doCenteredFloat 0.5 0.2)
       where
-      name :: String
-      name = "scratchterm"
-      command :: String
-      command = "alacritty --config-file $HOME/.config/alacritty/alacritty-scratch.toml --class " ++ name
-
-      doCenteredFloat :: Rational -> Rational -> ManageHook
-      doCenteredFloat thewidth theheight =
-        doRectFloat (W.RationalRect x y thewidth theheight)
-        where
-          x :: Rational
-          x = (1 - thewidth) / 2
-
-          y :: Rational
-          y = (1 - theheight) / 2
+        ( name :: String ) = "scratchterm"
+        ( command :: String ) = "wezterm start --class " ++ name
 
 ------------------------------------------------------------------------
 -- Combine it all together
@@ -757,15 +827,15 @@ defaults = def {
 
     -- , hooks, layouts
     , layoutHook         = myLayout
-
-    -- , handleEventHook    = E.fullscreenEventHook
     , handleEventHook    = fullscreenEventHook
     , manageHook         = insertPosition Below Newer <+> manageDocks <+> myManageHook
     , startupHook        = myStartupHook
-
+    , logHook            = myLogHook
 }
 
--- TODO
+------------------------------------------------------------------------
+-- Somethings I would like TODO
+--
 -- use sendkeys and isBrowser to detect when focus is "chromium"
 -- and send key combination Ctrl + L, + C, + W, + N, + V, and Enter
 -- this will "move to url bar, copy url, close current window
