@@ -7,15 +7,15 @@ executable xmonad-staging
   main-is:             xmonad.hs
   -- other-modules lists custom modules in my ~/.xmonad/lib/ directory
   other-modules:     BorderColors
-  build-depends:       base
+  build-depends:     base
+                     , gitrev
                      , xmonad >= 0.13
                      , xmonad-contrib >= 0.13
                      , xmonad-extras >= 0.13
                      , X11 >= 1.8
                      , X11-xft >= 0.3
                      , containers
-  hs-source-dirs:      .
-                       , lib
-  default-language:    Haskell2010
-  ghc-options:         -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints -Wwarn=name-shadowing -fno-warn-missing-signatures -O2 -j -threaded -dynamic
-  -- ghc-options:         -Wall -Werror -Wwarn=name-shadowing -fno-warn-missing-signatures -threaded
+  hs-source-dirs:    .
+                     , lib
+  default-language:  Haskell2010
+  ghc-options:       -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints -Wwarn=name-shadowing -fno-warn-missing-signatures -O2 -j -threaded -dynamic
