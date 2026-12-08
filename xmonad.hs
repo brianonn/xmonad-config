@@ -534,6 +534,9 @@ myKeys conf@(XConfig {XMonad.modMask = modmask}) = M.fromList $
   -- Restart xmonad.
   , ((modmask, xK_q),
      spawn "notify-send 'configuration xmonad.hs' 'starting recompile...' -i builder -a xmonad && xmonad --recompile && xmonad --restart")
+  -- get version of xmonad. Useful after restart, which recompiles
+  , ((modmask .|. shiftMask, xK_v),
+     safeSpawn "notify-send" ["XMonad Build Info", buildInfo])
   ]
   ++
 
