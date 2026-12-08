@@ -7,6 +7,7 @@ executable xmonad-staging
   main-is:             xmonad.hs
   -- other-modules lists custom modules in my ~/.xmonad/lib/ directory
   other-modules:     BorderColors
+                     , Paths_xmonad_staging
   build-depends:     base
                      , gitrev
                      , template-haskell
