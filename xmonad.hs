@@ -14,7 +14,8 @@
 import XMonad
 import System.IO
 import System.Exit
--- import System.Environment.Blank (getEnvDefault)
+import System.Environment (lookupEnv)
+import Control.Monad (when)
 -- import System.Taffybar.Hooks.PagerHints (pagerHints)
 
     -- Actions
@@ -67,7 +68,7 @@ import XMonad.Util.Types as Direction
 
     -- Data
 import Data.Ratio ((%))
-import Data.Maybe (listToMaybe)
+import Data.Maybe (fromMaybe, listToMaybe)
 import qualified Data.Map        as M
 -- import qualified Data.List as L
 
@@ -91,19 +92,8 @@ import BorderColors
 -- certain contrib modules.
 myTerminal = "wezterm start"
 
--- choose a terminal , bound to CTRL+ALT+T
-myTerminalChooser =
-  "printf '%s\\n' 'Ghostty' 'WezTerm — for a modern GPU' 'Alacritty' 'Contour' 'Cool Retro Term' 'xterm' 'urxvt' "
-    ++ "| rofi -dmenu -i -p 'Choose a terminal' -l 8 "
-    ++ "| xargs -r -I{} sh -c 'case \"$1\" in "
-    ++ "WezTerm*) exec wezterm start ;; "
-    ++ "Alacritty*) exec alacritty ;; "
-    ++ "Ghostty*) exec ghostty ;; "
-    ++ "Contour*) exec contour ;; "
-    ++ "Cool*) exec cool-retro-term ;; "
-    ++ "xterm) exec xterm ;; "
-    ++ "urxvt) exec urxvt ;; "
-    ++ "esac' sh {}"
+-- choose a terminal , bound to CTRL+ALT+T . Launched a shell script from my ~/.local/bin
+myTerminalChooser = "/home/brian/.local/bin/terminal-chooser --gui"
 
 -- The command to lock the screen or show the screensaver.
 -- myScreensaver = "dm-tool switch-to-greeter"
@@ -127,16 +117,18 @@ myFullScreenshotDisplay0 = myScreenshotBinary ++ "-b -a 0,0,1920,1080"
 myFullScreenshotDisplay1 = myScreenshotBinary ++ "-b -a 1920,0,1920,1080"
 -- myFullScreenshot = myFullScreenshotDisplay1
 
+------------------------------------------------------------------------
 -- The command to use as a launcher, to launch commands that don't have
 -- preset keybindings.
 myLauncher = "rofi -max-history-size 5 -sidebar-mode -parse-hosts -show-icons -show combi -combi-modes drun,window,ssh"
 -- myNavigator     = "chromium"
 -- myEditor        = "emacs -f server-start"
 
+------------------------------------------------------------------------
+-- mixer/multimedia commands
 myOSD      = "dzen2 -ta c -p 1 -x 975 -y 600 -w 275 -fg '#fdf6e3' -bg '#b58900' -h 50 -fn roboto-24"
 myOSDpct   = "dzen2 -ta c -p 1 -x 1075 -y 600 -w 100 -fg '#fdf6e3' -bg '#b58900' -h 50 -fn roboto-24"
 
--- mixer/multimedia commands
 mmMixerCmd = "$HOME/.config/xmonad/bin/amixer.sh"
 mmLower = mmMixerCmd ++ " lower"
 mmRaise = mmMixerCmd ++ " raise"
@@ -170,6 +162,7 @@ modifyBrightness delta = do
     XS.put (BrightnessState roundedNew)  -- put it into saved state
     safeSpawn "xrandr" ["--output", "HDMI1", "--brightness", brightnessStr]
 
+------------------------------------------------------------------------
 -- Custom helper functions for visual balance (used in the keymap)
 -- (up 0.15)  and (down 0.15)
 up :: Double -> Double
@@ -182,14 +175,12 @@ down x = -x
 -- Workspaces
 -- The default number of workspaces (virtual screens) and their names.
 --
-anonymousWorkspaces :: [Int]
-anonymousWorkspaces = [5..9]
 namedWorkspaces :: [[Char]]
-namedWorkspaces = ["1: term","2: web","3: code","4: media"]
+namedWorkspaces = ["1: web","2: term","3: code","4: devtools","5: vm", "6: chat"]
+anonymousWorkspaces :: [Int]
+anonymousWorkspaces = [7..9]
 myWorkspaces :: [[Char]]
 myWorkspaces =  namedWorkspaces ++ map show anonymousWorkspaces
-
-
 
 
 ------------------------------------------------------------------------
@@ -286,7 +277,7 @@ masterBorderColor      = "#1188ff"
 
 active      = gold3
 inactive    = gold1
--- activeWarn  = red
+activeWarn  = red
 
 -- Color of current window title in xmobar.
 xmobarTitleColor = "#C678DD"
@@ -613,10 +604,6 @@ myMouseBindings (XConfig {XMonad.modMask = modmask}) = M.fromList $
     ((modmask, button1),
      (\w -> focus w >> mouseMoveWindow w))
 
-    -- mod-button2, Raise the window to the top of the stack
-    , ((modmask, button2),
-       (\w -> focus w >> windows W.swapMaster))
-
     -- mod-button3, Set the window to floating mode and resize by dragging
     , ((modmask, button3),
        (\w -> focus w >> Sqr.mouseResizeWindow w False))
@@ -625,9 +612,19 @@ myMouseBindings (XConfig {XMonad.modMask = modmask}) = M.fromList $
     , ((modmask .|. shiftMask, button3),
        (\w -> focus w >> Sqr.mouseResizeWindow w False))
 
-    -- you may also bind events to the mouse scroll wheel (button4 and button5)
+    -- bind zoom in/out to the mouse scroll wheel (button4 and button5)
+    -- Mod + Scroll Up: Zoom In
+    , ((modmask, button4), \_ -> spawn "~/.local/bin/xrandr-zoom.sh in")
+
+    -- Mod + Scroll Down: Zoom Out
+    , ((modmask, button5), \_ -> spawn "~/.local/bin/xrandr-zoom.sh out")
+
+    -- Mod + Middle Mouse: Zoom Reset
+    , ((modmask, button2), \_ -> spawn "~/.local/bin/xrandr-zoom.sh reset")
+
   ]
 
+-- center float with a specific width-to-height ratio
 doCenteredFloat :: Rational -> Rational -> ManageHook
 doCenteredFloat thewidth theheight =
   doRectFloat (W.RationalRect x y thewidth theheight)
@@ -637,6 +634,10 @@ doCenteredFloat thewidth theheight =
 
       y :: Rational
       y = (1 - theheight) / 2
+
+-- shift a window to a workspace and view it
+doShiftAndView :: WorkspaceId -> ManageHook
+doShiftAndView = (<+>) <$> doShift <*> (doF . W.view)
 
 ------------------------------------------------------------------------
 -- Window rules
@@ -648,43 +649,61 @@ doCenteredFloat thewidth theheight =
 -- To find the property name associated with a program, use
 -- > xprop | grep WM_CLASS
 -- and click on the client you're interested in.
+-- WM_CLASS(STRING) = "chrome", "Chromium"
+--                     ^^^^^^    ^^^^^^^^
+--                     ^^^^^^    ````````-- className
+--                     ``````-------------- appName
 --
 -- To match on the WM_NAME, you can use 'title' in the same way that
 -- 'className' and 'resource' are used below.
 --
 myManageHook = composeAll
     [
-      isDialog                        --> doFloat
-    -- center float the bitwarden chromium plugin password dialog crx_nngceckbapebfimnlniiiahkandclblb
-    , appName =? "crx_nngceckbapebfimnlniiiahkandclblb" --> doCenteredFloat (327 % 1920) (621 % 1080)
-    , resource  =? "desktop_window"   --> doIgnore
+    --
+    -- IGNORE THESE ONE
+    --
+      resource  =? "desktop_window"   --> doIgnore
     , resource  =? "kdesktop"         --> doIgnore
+    , className =? "stalonetray"      --> doIgnore
+    --
+    , chrome                          --> doShift "1: web"
+    , firefox                         --> doShift "1: web"
+    , firefox <&&> resource =? "Devtools" --> doShift "4: devtools" >> doFloat
+    , ( chrome <||> firefox ) <&&> role =? "pop-up"    --> doCenterFloat
+    --
+    , codeEditor                      --> doShiftAndView "3: code"
+
     , className =? "mpv"              --> doRectFloat (W.RationalRect (1 % 4) (1 % 4) (1 % 2) (1 % 2))
-    , className =? "Google-chrome"    --> doShift "2:web"
-    , className =? "Firefox"          --> doShift "2:web"
-    , className =? "Firefox" <&&> resource =? "Toolkit" --> doShift "2:web" >> doFloat
+    , className =? "gimp-2.10" <&&> role =? "gimp-image-window-1"  --> doShift "8"
+    -- , className =? "gimp-2.10"        --> doCenterFloat >> H.insertPosition H.Above H.Newer
+    -- , className =? "file-pdf-load"    --> doCenterFloat >> H.insertPosition H.Above H.Newer
+    , className =? "Virt-manager" <&&> title =? "Virtual Machine Manager" --> doShift "5: vm"
+    , className =? "Virt-manager" <&&> title /=? "Virtual Machine Manager" --> doShift "6"
+    , className =? "VirtualBox"       --> doShift "5: vm"
+    , className =? "Xchat"            --> doShift "6: chat"
+    --
+    -- Floaters
+    --
     , className =? "Xmessage"         --> doCenterFloat
     , className =? "Gxmessage"        --> doCenterFloat
     , className =? "Galculator"       --> doCenterFloat
-    , className =? "gimp-2.10" <&&> role =? "gimp-image-window-1"  --> doShift "9"
-    -- , className =? "gimp-2.10"        --> doCenterFloat >> H.insertPosition H.Above H.Newer
-    -- , className =? "file-pdf-load"    --> doCenterFloat >> H.insertPosition H.Above H.Newer
     , resource  =? "gpicview"         --> doCenterFloat
     , className =? "MPlayer"          --> doCenterFloat
     , className =? "Pavucontrol"      --> doCenterFloat
-    , className =? "VirtualBox"       --> doShift "4:vm"
-    , className =? "Xchat"            --> doShift "5:media"
-    , className =? "stalonetray"      --> doIgnore
     , className =? "Mate-power-preferences"       --> doCenterFloat
     , className =? "Xfce4-power-manager-settings" --> doCenterFloat
-    , isFullscreen                    --> (doF W.focusDown <+> doFullFloat)
-    -- I wish I could make this work
-    --, isFloating                      --> doSetBorderColor activeWarn
     , namedScratchpadManageHook myScratchPads
+    , isDialog                        --> doCenterFloat
+    , isFullscreen                    --> (doF W.focusDown <+> doFullFloat)
     ]
   where
     role = stringProperty "WM_WINDOW_ROLE"
     name = stringProperty "WM_NAME"
+    client = stringProperty "WM_CLIENT_MACHINE"
+    firefox = (`elem` ["firefox", "Firefox", "navigator", "Navigator"]) <$> className  -- True if className is an element of...
+    chrome = (`elem` ["chrome", "chromium", "Google-chrome", "Chromium"]) <$> className
+    codeEditor = (`elem` ["code-oss", "Code-oss", "code", "Code", "emacs", "Emacs"]) <$> className
+
 
 ------------------------------------------------------------------------
 -- Status bars and logging
@@ -705,9 +724,19 @@ myManageHook = composeAll
 --
 -- Anything in here will run anytime the xmonad.hs file is recompiled and reloaded.
 -- So make sure that the external commands started do not launch more than once or are OK if they do
---
+
+--Toggle writing current PATH to debug file on startup/recompile
+debugPath :: Bool
+debugPath = False  -- Set to False when not debugging the PATH
+
+logCurrentPath :: X ()
+logCurrentPath = liftIO $ do
+    pathVal <- fromMaybe "" <$> lookupEnv "PATH"
+    writeFile "/tmp/xmonad-PATH-debug.txt" (pathVal ++ "\n")
+
 myStartupHook :: X ()
 myStartupHook = do
+  when debugPath logCurrentPath
   setDefaultCursor xC_left_ptr
   setWMName "LG3D"
   spawn     "/bin/bash ~/.config/xmonad/startup.sh"
@@ -765,6 +794,7 @@ isFloating = ask >>= (\w -> liftX $ withWindowSet $ \ws -> return $ M.member w $
 ------------------------------------------------------------------------
 -- Run xmonad with all the defaults we set up.
 --
+main :: IO ()
 main = do
   xmonad
     $ docks
