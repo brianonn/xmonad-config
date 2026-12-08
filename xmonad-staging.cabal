@@ -18,6 +18,8 @@ executable xmonad-staging
                      , X11 >= 1.8
                      , X11-xft >= 0.3
                      , containers
+                     , directory
+                     , filepath
   hs-source-dirs:    .
                      , lib
   default-language:  Haskell2010

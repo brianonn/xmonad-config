@@ -16,6 +16,9 @@ import XMonad
 import System.IO
 import System.Exit
 import System.Environment (lookupEnv)
+import System.Directory (getHomeDirectory)
+import System.FilePath ((</>))
+
 import Control.Monad (when)
 -- import System.Taffybar.Hooks.PagerHints (pagerHints)
 
@@ -58,7 +61,7 @@ import XMonad.Layout.WindowNavigation
 
     -- Utilities
 import qualified XMonad.Util.ExtensibleState as XS
-import XMonad.Util.Run(spawnPipe, safeSpawn)
+import XMonad.Util.Run(spawnPipe, safeSpawn, safeSpawnProg)
 import XMonad.Util.Cursor
 import XMonad.Util.NamedScratchpad
   ( NamedScratchpad (NS), namedScratchpadAction,
@@ -532,9 +535,11 @@ myKeys conf@(XConfig {XMonad.modMask = modmask}) = M.fromList $
      confirmPrompt amberXPConfig "exit XMonad?" (io exitSuccess))
 
   -- Restart xmonad.
-  , ((modmask, xK_q),
-     spawn "notify-send 'configuration xmonad.hs' 'starting recompile...' -i builder -a xmonad && xmonad --recompile && xmonad --restart")
-  -- get version of xmonad. Useful after restart, which recompiles
+  , ((modmask, xK_q), do
+     safeSpawn "notify-send" ["configuration xmonad.hs", "starting recompile...", "-i", "builder", "-a", "xmonad" ]
+     spawn "xmonad --recompile && xmonad --restart")
+
+  -- Get the version of xmonad. Useful after restart, which recompiles
   , ((modmask .|. shiftMask, xK_v),
      safeSpawn "notify-send" ["XMonad Build Info", buildInfo])
   ]
@@ -647,13 +652,13 @@ myMouseBindings (XConfig {XMonad.modMask = modmask}) = M.fromList $
 
     -- bind zoom in/out to the mouse scroll wheel (button4 and button5)
     -- Mod + Scroll Up: Zoom In
-    , ((modmask, button4), \_ -> spawn "~/.local/bin/xrandr-zoom.sh in")
+    , ((modmask, button4), \_ -> safeSpawn "~/.local/bin/xrandr-zoom.sh" ["in"])
 
     -- Mod + Scroll Down: Zoom Out
-    , ((modmask, button5), \_ -> spawn "~/.local/bin/xrandr-zoom.sh out")
+    , ((modmask, button5), \_ -> safeSpawn "~/.local/bin/xrandr-zoom.sh" ["out"])
 
     -- Mod + Middle Mouse: Zoom Reset
-    , ((modmask, button2), \_ -> spawn "~/.local/bin/xrandr-zoom.sh reset")
+    , ((modmask, button2), \_ -> safeSpawn "~/.local/bin/xrandr-zoom.sh" ["reset"])
 
   ]
 
@@ -769,10 +774,12 @@ logCurrentPath = liftIO $ do
 
 myStartupHook :: X ()
 myStartupHook = do
+  home <- liftIO getHomeDirectory
   when debugPath logCurrentPath
   setDefaultCursor xC_left_ptr
   setWMName "LG3D"
-  spawn     "/bin/bash ~/.config/xmonad/startup.sh"
+  safeSpawnProg ( home </> ".config/xmonad/startup.sh" )
+  safeSpawn "notify-send" ["XMonad Build Info", buildInfo]
 
 ---------------------------------------------------
 -- Log hook is run after every window change event.
