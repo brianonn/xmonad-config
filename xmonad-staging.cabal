@@ -9,6 +9,8 @@ executable xmonad-staging
   other-modules:     BorderColors
   build-depends:     base
                      , gitrev
+                     , template-haskell
+                     , time
                      , xmonad >= 0.13
                      , xmonad-contrib >= 0.13
                      , xmonad-extras >= 0.13
